@@ -25,13 +25,25 @@ Classic naval strategy in your browser — place your fleet and hunt the enemy. 
 
 - Node.js + Express + Socket.io
 - Vanilla HTML/CSS/JS
-- Docker + GitHub Actions CI/CD (auto-deploys via Watchtower)
+- Docker + GitHub Actions (manual candidate publishing in this fork)
 
-## Self-hosting
+## Testing a build from this fork
+
+Run **Publish Battleship candidate** from the Actions tab on `main`.
+It runs the game tests and a container smoke test before publishing an image
+to `ghcr.io/opgrsankkar/battleship` as `candidate-<full-commit-sha>`.
+The workflow never pushes `latest` or deploys to a host.
+
+To try a candidate locally (authenticate with GHCR first if the package is
+private), replace the example tag with the one shown in the workflow run:
 
 ```bash
-docker run -p 3025:3025 ghcr.io/hackatoan/battleship:latest
+docker run --rm -p 127.0.0.1:3025:3025 ghcr.io/opgrsankkar/battleship:candidate-YOUR_FULL_COMMIT_SHA
 ```
+
+Then open http://127.0.0.1:3025. No database is needed to play; the leaderboard
+is disabled without a separately configured database. The upstream play link
+above is not a deployment of this fork.
 
 ---
 

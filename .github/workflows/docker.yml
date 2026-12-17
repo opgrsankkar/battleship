@@ -1,29 +1,50 @@
-name: Build and push to GHCR
+name: Publish Battleship candidate
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
 
 jobs:
-  build-and-push:
+  candidate:
+    if: github.repository == 'opgrsankkar/battleship' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE: ghcr.io/opgrsankkar/battleship
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
-      - name: Build and push
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          push: true
-          tags: ghcr.io/hackatoan/battleship:latest
+      - name: Test game logic and multiplayer
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e npm_config_cache=/tmp/npm-cache \
+            -v "$PWD:/src" -w /src node:24-alpine sh -ec 'npm ci && npm test'
+
+      - name: Build candidate
+        run: |
+          docker build --pull \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE:candidate-$GITHUB_SHA" .
+
+      - name: Smoke-test the container
+        run: |
+          docker run -d --name battleship-smoke -p 127.0.0.1:3025:3025 "$IMAGE:candidate-$GITHUB_SHA"
+          trap 'docker logs battleship-smoke; docker rm -f battleship-smoke' EXIT
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3025/ -o /tmp/battleship-index
+          test -s /tmp/battleship-index
+          curl -fsS http://127.0.0.1:3025/api/config | jq -e '.autoLobby == false'
+          curl -fsS 'http://127.0.0.1:3025/socket.io/?EIO=4&transport=polling' | grep -q '"sid"'
+          docker exec battleship-smoke sh -ec 'test "$(id -u)" != 0; test ! -e /app/docker-compose.yml; test ! -e /app/.git'
+
+      - name: Push candidate tag only
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker push "$IMAGE:candidate-$GITHUB_SHA"
