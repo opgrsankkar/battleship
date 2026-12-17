@@ -35,7 +35,7 @@ jobs:
         run: |
           docker run -d --name battleship-smoke -p 127.0.0.1:3025:3025 "$IMAGE:candidate-$GITHUB_SHA"
           trap 'docker logs battleship-smoke; docker rm -f battleship-smoke' EXIT
-          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3025/ -o /tmp/battleship-index
+          curl --retry 12 --retry-all-errors --retry-delay 1 --max-time 3 --retry-max-time 25 -fsS http://127.0.0.1:3025/ -o /tmp/battleship-index
           test -s /tmp/battleship-index
           curl -fsS http://127.0.0.1:3025/api/config | jq -e '.autoLobby == false'
           curl -fsS 'http://127.0.0.1:3025/socket.io/?EIO=4&transport=polling' | grep -q '"sid"'
